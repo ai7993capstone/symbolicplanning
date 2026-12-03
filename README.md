@@ -1,7 +1,7 @@
 ### [YF-1] Efficient Multi-Robot Coordination through Symbolic-Language Model-Based Task Planning
 
 ### Intro 
-We hand a team of two deliberately different home robots a household task in plain English ("put the bowl on the shelf"), and the system decides which robot does what, and in what order; the robots then carry it out in an official Habitat simulation. 
+We hand a team of two deliberately different home robots a household task in plain English ("put the bowl on the shelf"), and the system decides which robot does what, and in what order; the robots then carry it out in an official Habitat simulation.   
 The question: **can a small language model (0.6–35B parameters, running locally) run a robot team, and where does a classical PDDL planner still have to step in?**
 
 ### Abstract
