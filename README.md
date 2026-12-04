@@ -4,17 +4,13 @@
 We hand a team of two deliberately different home robots a household task in plain English ("put the bowl on the shelf"), and the system decides which robot does what, and in what order; the robots then carry it out in an official Habitat simulation.   
 The question: **can a small language model (0.6–35B parameters, running locally) run a robot team, and where does a classical PDDL planner still have to step in?**
 
-- Small models
-- Skills as tools
-- Sound plans
+### System Flow
+We give the robots an instruction in plain English; each robot first tests feasibility so the plan only asks for what's doable, the planner then picks who does what and in what order, and both robots execute it in the simulation.
+![system flow](media/flow.png)
+An instruction such as "put the bowl on the shelf" plus the current world state flows
+through four layers.
 
 ![End to end demo](media/demo.gif)
-
-### Abstract
-Recent approaches to multi-robot coordination increasingly rely on small language models (SLMs) to translate natural-language missions into executable task plans, but invoking a language model on an edge device for every planning decision createscomputational and energy overhead, particularly for routine or previously seen scenarios. This project explores a neuro-symbolic hybrid planner that pairs a symbolic reasoning layer-encoding robot capabilities, task preconditions, and known mission templates as a formal knowledge base-with an SLM invoked only as a fallback for novel or ambiguous instructions the symbolic layer cannot resolve. A grounding cache further reduces SLM usage by storing successful language-to-symbolic mappings for reuse across similar future missions. The system will be developed and evaluated using a multi-robot simulator, followed by validation in a 3D virtual simulator. The experiments are expected to cover a suite of templated and novel mission scenarios involving heterogeneous simulated robots with varying capabilities. The project will compare the hybrid planner against SLM-only and symbolic-only baselines on task success rate, end-to-end planning latency, SLM inference call frequency, and estimated energy cost. The goal is to test whethersymbolic-first reasoning can substantially reduce language model dependence without sacrificing the flexibility needed to handle open-ended, natural-language missions.
-
-### System Flow
-![system flow](media/flow.png)
 
 ### The Stack
 | Component | What we use |
@@ -26,6 +22,12 @@ Recent approaches to multi-robot coordination increasingly rely on small languag
 | Robots | Fetch (wheeled, 7-DoF arm) + Stretch (wheeled, telescoping arm that points sideways) |
 | Our own episodes | E8: 4, 6, 8 objects per task · E9: all goals on 1–2 hub receptacles |
 | Also on disk | Matterport3D (90 multi-floor scenes), for later multi-floor tasks |
+
+Everything here is the official Habitat stack — simulator, scenes, episodes, task and
+success metric. The main thing to note: the two robots are
+**deliberately different** — Fetch's 7-DoF arm and Stretch's sideways telescoping arm
+reach different things, which is exactly what makes "who moves which object" a real
+allocation problem.
 
 ### The Experiments 
 | Run | Question | Answer |
@@ -40,7 +42,7 @@ Recent approaches to multi-robot coordination increasingly rely on small languag
 failed) |
 
 ### Key Results
-Nine experiments (E1–E9 + E8r, 120 episodes, 13 models). With a classical planner in the loop the model choice stops mattering (62–64% success vs 63% for classical-only), the language interface costs **+0.3% of the energy budget** at 4B scale, and the information given to the model matters more than the model's size
+Nine experiments and one correction( 120 episodes, 13 models). With a classical planner in the loop the model choice stops mattering (62–64% success vs 63% for classical-only), the language interface costs **+0.3% of the energy budget** at 4B scale, and the information given to the model matters more than the model's size
 | Planner | Success | Input tokens |
 |---|---|---|
 | P1 classical + replanning | 63% | 0 |
@@ -50,15 +52,25 @@ Nine experiments (E1–E9 + E8r, 120 episodes, 13 models). With a classical plan
 | P0 gpt-oss:20b, repair | 40% | about 3,900 |
 | P0 under 4B parameters | 0–23% | about 1,100 |
 
+- Goal translation was exact in 98–100% of episodes for every model but one.
+- **Size is not quality:** qwen3:8b beat gpt-oss:20b on 29 episodes against 3 (p < 0.001).
+- **Ceiling:** in 64% of episodes the trials found a robot for every object; the rest are
+unsolvable by any planner.
+
 #### Energy Usage
-Language inference is nearly free, and the model's cost is token-bound — it grows only with the number of tokens the planning uses. 
+Energy was our fourth metric, locked in from the start. The robot energy column
+dominates every row — thousands of joules. The small language model's contribution is
+small by comparison, topping out at 77 joules. P0 consumed more overall, but that was
+largely robot motion, not the model.
+
 | Planner | Robot | Tokens/ep | SLM | Total/ep | vs P1 |
 |---|---|---|---|---|---|
 | P1 classical only | 5,652 J | 0 | 0 J | 5,652 J | — |
 | P2 SLM + classical | 5,664 J | ~212 | ~6 J | 5,670 J | +0.3% |
 | P0 SLM only | 6,951 J | ~2,736 | ~77 J | 7,028 J | +24% |
+*Robot joules are modelled (platform wattages × 0.25 s steps, active robots only); SLM joules are measured on the serving GPU (0.028 J/token for qwen3:4b with idle baseline subtracted)*
 
-Robot joules are modelled (platform wattages × 0.25 s steps, active robots only); SLM joules are measured on the serving GPU (0.028 J/token for qwen3:4b with idle baseline subtracted)
+Language inference is nearly free, and the model's cost is token-bound — it grows only with the number of tokens the planning uses. 
 
 ### Documents and links
 - Final Report
@@ -68,5 +80,5 @@ Robot joules are modelled (platform wattages × 0.25 s steps, active robots only
 - Design Document
 
 ### Contributors
-Xiaoyue Hu
-Trenton Millner
+![Xiaoyue Hu](media/sherry.png) **Xiaoyue Hu** - planning, experiments
+![Trenton Millner](media/trenton.png) **Trenton Millner** - simulation, energy acccounting
