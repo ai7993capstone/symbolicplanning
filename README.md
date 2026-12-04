@@ -17,7 +17,7 @@ through four layers.
 
 ### The Stack
 | Component | What we use |
-|---|---|
+| --- | --- |
 | Simulator | habitat-sim 0.3.1 (Bullet) + habitat-lab v0.3.1, kinematic mode, own conda env |
 | Scenes | HSSD (Habitat Synthetic Scenes Dataset): 12 validation homes |
 | Episodes | hab3-episodes validation: 1,200 rearrangement episodes, 2 target objects each |
@@ -34,7 +34,7 @@ allocation problem.
 
 ### The Experiments 
 | Run | Question | Answer |
-|---|---|---|
+| --- | --- | --- |
 | E1–E3 | Can a small model plan at all? Which prompt? | Prompting took P0 from 10% to 90% on 10 easy episodes |
 | E4–E5 | Predict reach from geometry? Build P1/P2 | Geometry 38% accurate; simulated trials instead |
 | E6 | P0 vs P1 vs P2 on official Habitat, 30 episodes | P2 matches P1 (about 63%), even with a 2B model |
