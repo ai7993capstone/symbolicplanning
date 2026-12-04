@@ -44,7 +44,7 @@ allocation problem.
 | E9 | Can the SLM add verified structure (mutexes, macros)? | Not here: interference costs under 1% (two gates failed) |
 
 ### Key Results
-Nine experiments and one correction( 120 episodes, 13 models). With a classical planner in the loop the model choice stops mattering (62–64% success vs 63% for classical-only), the language interface costs **+0.3% of the energy budget** at 4B scale, and the information given to the model matters more than the model's size
+Nine experiments and one correction (120 episodes, 13 models). With a classical planner in the loop the model choice stops mattering (62–64% success vs 63% for classical-only), the language interface costs **+0.3% of the energy budget** at 4B scale, and the information given to the model matters more than the model's size.
 
 | Planner | Success | Input tokens |
 |---|---|---|
@@ -85,4 +85,4 @@ Language inference is nearly free, and the model's cost is token-bound — it gr
 
 ### Contributors
 ![Xiaoyue Hu](media/sherry.png) **Xiaoyue Hu** - planning, experiments
-![Trenton Millner](media/trenton.png) **Trenton Millner** - simulation, energy acccounting
+![Trenton Millner](media/trenton.png) **Trenton Millner** - simulation, energy accounting
