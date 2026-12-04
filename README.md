@@ -5,8 +5,11 @@ We hand a team of two deliberately different home robots a household task in pla
 The question: **can a small language model (0.6–35B parameters, running locally) run a robot team, and where does a classical PDDL planner still have to step in?**
 
 ### System Flow
-We give the robots an instruction in plain English; each robot first tests feasibility so the plan only asks for what's doable, the planner then picks who does what and in what order, and both robots execute it in the simulation.
+
 ![system flow](media/flow.png)
+
+We give the robots an instruction in plain English; each robot first tests feasibility so the plan only asks for what's doable, the planner then picks who does what and in what order, and both robots execute it in the simulation.
+
 An instruction such as "put the bowl on the shelf" plus the current world state flows
 through four layers.
 
@@ -68,6 +71,7 @@ largely robot motion, not the model.
 | P1 classical only | 5,652 J | 0 | 0 J | 5,652 J | — |
 | P2 SLM + classical | 5,664 J | ~212 | ~6 J | 5,670 J | +0.3% |
 | P0 SLM only | 6,951 J | ~2,736 | ~77 J | 7,028 J | +24% |
+
 *Robot joules are modelled (platform wattages × 0.25 s steps, active robots only); SLM joules are measured on the serving GPU (0.028 J/token for qwen3:4b with idle baseline subtracted)*
 
 Language inference is nearly free, and the model's cost is token-bound — it grows only with the number of tokens the planning uses. 
