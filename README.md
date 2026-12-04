@@ -41,11 +41,11 @@ allocation problem.
 | E7 | 120 episodes, 13 models, repair, replanning | P2 = P1 with any 4B–35B model; P0 close only with help |
 | E8 | Scale to 2–8 objects; remove template; hide names | P0 seemed to collapse with size (later corrected) |
 | E8r | Same, with P0 given P1's information | P0 reaches as many goals as P1, with longer plans |
-| E9 | Can the SLM add verified structure (mutexes, macros)? | Not here: interference costs under 1% (two gates
-failed) |
+| E9 | Can the SLM add verified structure (mutexes, macros)? | Not here: interference costs under 1% (two gates failed) |
 
 ### Key Results
 Nine experiments and one correction( 120 episodes, 13 models). With a classical planner in the loop the model choice stops mattering (62–64% success vs 63% for classical-only), the language interface costs **+0.3% of the energy budget** at 4B scale, and the information given to the model matters more than the model's size
+
 | Planner | Success | Input tokens |
 |---|---|---|
 | P1 classical + replanning | 63% | 0 |
