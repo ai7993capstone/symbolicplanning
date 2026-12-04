@@ -1,0 +1,115 @@
+---
+layout: default
+title: "[YF-1] Efficient Multi-Robot Coordination through Symbolic-Language Model-Based Task Planning"
+---
+
+<h3>[YF-1] Efficient Multi-Robot Coordination through Symbolic-Language Model-Based Task Planning</h3>
+
+<h3>Intro</h3>
+
+<p>We hand a team of two deliberately different home robots a household task in plain English ("put the bowl on the shelf"), and the system decides which robot does what, and in what order; the robots then carry it out in an official Habitat simulation.<br />
+The question: <strong>can a small language model (0.6&ndash;35B parameters, running locally) run a robot team, and where does a classical PDDL planner still have to step in?</strong></p>
+
+<h3>System Flow</h3>
+
+<p><img src="/symbolicplanning/media/flow.png" alt="system flow" /></p>
+
+<p>We give the robots an instruction in plain English; each robot first tests feasibility so the plan only asks for what's doable, the planner then picks who does what and in what order, and both robots execute it in the simulation.</p>
+
+<p>An instruction such as "put the bowl on the shelf" plus the current world state flows through four layers.</p>
+
+<p><img src="/symbolicplanning/media/demo.gif" alt="End to end demo" /></p>
+
+<h3>The Stack</h3>
+
+<table>
+<thead>
+<tr><th>Component</th><th>What we use</th></tr>
+</thead>
+<tbody>
+<tr><td>Simulator</td><td>habitat-sim 0.3.1 (Bullet) + habitat-lab v0.3.1, kinematic mode, own conda env</td></tr>
+<tr><td>Scenes</td><td>HSSD (Habitat Synthetic Scenes Dataset): 12 validation homes</td></tr>
+<tr><td>Episodes</td><td>hab3-episodes validation: 1,200 rearrangement episodes, 2 target objects each</td></tr>
+<tr><td>Task and success</td><td>official <code>multi_agent_tidy_house</code> PDDL task; success = Habitat's <code>pddl_success</code></td></tr>
+<tr><td>Robots</td><td>Fetch (wheeled, 7-DoF arm) + Stretch (wheeled, telescoping arm that points sideways)</td></tr>
+<tr><td>Our own episodes</td><td>E8: 4, 6, 8 objects per task &middot; E9: all goals on 1&ndash;2 hub receptacles</td></tr>
+<tr><td>Also on disk</td><td>Matterport3D (90 multi-floor scenes), for later multi-floor tasks</td></tr>
+</tbody>
+</table>
+
+<p>Everything here is the official Habitat stack &mdash; simulator, scenes, episodes, task and success metric. The main thing to note: the two robots are <strong>deliberately different</strong> &mdash; Fetch's 7-DoF arm and Stretch's sideways telescoping arm reach different things, which is exactly what makes "who moves which object" a real allocation problem.</p>
+
+<h3>The Experiments</h3>
+
+<table>
+<thead>
+<tr><th>Run</th><th>Question</th><th>Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>E1&ndash;E3</td><td>Can a small model plan at all? Which prompt?</td><td>Prompting took P0 from 10% to 90% on 10 easy episodes</td></tr>
+<tr><td>E4&ndash;E5</td><td>Predict reach from geometry? Build P1/P2</td><td>Geometry 38% accurate; simulated trials instead</td></tr>
+<tr><td>E6</td><td>P0 vs P1 vs P2 on official Habitat, 30 episodes</td><td>P2 matches P1 (about 63%), even with a 2B model</td></tr>
+<tr><td>E7</td><td>120 episodes, 13 models, repair, replanning</td><td>P2 = P1 with any 4B&ndash;35B model; P0 close only with help</td></tr>
+<tr><td>E8</td><td>Scale to 2&ndash;8 objects; remove template; hide names</td><td>P0 seemed to collapse with size (later corrected)</td></tr>
+<tr><td>E8r</td><td>Same, with P0 given P1's information</td><td>P0 reaches as many goals as P1, with longer plans</td></tr>
+<tr><td>E9</td><td>Can the SLM add verified structure (mutexes, macros)?</td><td>Not here: interference costs under 1% (two gates failed)</td></tr>
+</tbody>
+</table>
+
+<h3>Key Results</h3>
+
+<p>Nine experiments and one correction (120 episodes, 13 models). With a classical planner in the loop the model choice stops mattering (62&ndash;64% success vs 63% for classical-only), the language interface costs <strong>+0.3% of the energy budget</strong> at 4B scale, and the information given to the model matters more than the model's size.</p>
+
+<table>
+<thead>
+<tr><th>Planner</th><th>Success</th><th>Input tokens</th></tr>
+</thead>
+<tbody>
+<tr><td>P1 classical + replanning</td><td>63%</td><td>0</td></tr>
+<tr><td>P2, any of 8 models (4B&ndash;35B)</td><td>62&ndash;64%</td><td>about 180</td></tr>
+<tr><td>P0 gemma3:27b, repair + replan</td><td>66%</td><td>about 2,850</td></tr>
+<tr><td>P0 qwen3:8b, repair</td><td>62%</td><td>about 4,700</td></tr>
+<tr><td>P0 gpt-oss:20b, repair</td><td>40%</td><td>about 3,900</td></tr>
+<tr><td>P0 under 4B parameters</td><td>0&ndash;23%</td><td>about 1,100</td></tr>
+</tbody>
+</table>
+
+<ul>
+<li>Goal translation was exact in 98&ndash;100% of episodes for every model but one.</li>
+<li><strong>Size is not quality:</strong> qwen3:8b beat gpt-oss:20b on 29 episodes against 3 (p &lt; 0.001).</li>
+<li><strong>Ceiling:</strong> in 64% of episodes the trials found a robot for every object; the rest are unsolvable by any planner.</li>
+</ul>
+
+<h4>Energy Usage</h4>
+
+<p>Energy was our fourth metric, locked in from the start. The robot energy column dominates every row &mdash; thousands of joules. The small language model's contribution is small by comparison, topping out at 77 joules. P0 consumed more overall, but that was largely robot motion, not the model.</p>
+
+<table>
+<thead>
+<tr><th>Planner</th><th>Robot</th><th>Tokens/ep</th><th>SLM</th><th>Total/ep</th><th>vs P1</th></tr>
+</thead>
+<tbody>
+<tr><td>P1 classical only</td><td>5,652 J</td><td>0</td><td>0 J</td><td>5,652 J</td><td>&mdash;</td></tr>
+<tr><td>P2 SLM + classical</td><td>5,664 J</td><td>~212</td><td>~6 J</td><td>5,670 J</td><td>+0.3%</td></tr>
+<tr><td>P0 SLM only</td><td>6,951 J</td><td>~2,736</td><td>~77 J</td><td>7,028 J</td><td>+24%</td></tr>
+</tbody>
+</table>
+
+<p><em>Robot joules are modelled (platform wattages &times; 0.25 s steps, active robots only); SLM joules are measured on the serving GPU (0.028 J/token for qwen3:4b with idle baseline subtracted)</em></p>
+
+<p>Language inference is nearly free, and the model's cost is token-bound &mdash; it grows only with the number of tokens the planning uses.</p>
+
+<h3>Documents and links</h3>
+
+<ul>
+<li>Final Report</li>
+<li>Presentation Video</li>
+<li>Source Code</li>
+<li>Project Plan</li>
+<li>Design Document</li>
+</ul>
+
+<h3>Contributors</h3>
+
+<p><img src="/symbolicplanning/media/sherry.png" alt="Xiaoyue Hu" /> <strong>Xiaoyue Hu</strong> - planning, experiments</p>
+<p><img src="/symbolicplanning/media/trenton.png" alt="Trenton Millner" /> <strong>Trenton Millner</strong> - simulation, energy accounting</p>
