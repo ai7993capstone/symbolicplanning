@@ -10,13 +10,13 @@ title: "[YF-1] Efficient Multi-Robot Coordination through Symbolic-Language Mode
 <h3>Intro</h3>
 
 <p>We hand a team of two deliberately different home robots a household task in plain English ("put the bowl on the shelf"), and the system decides which robot does what, and in what order; the robots then carry it out in an official Habitat simulation.<br />
-The question: <strong>can a small language model (0.6&ndash;35B parameters, running locally) run a robot team, and where does a classical PDDL planner still have to step in?</strong></p>
+The question: <strong>can a small model run a robot team, and at what cost?</strong> Most of the models we test are 4B&ndash;14B parameters, served locally (Ollama, vLLM), so the planner could run on a Jetson. Each robot publishes its skills &mdash; navigate, pick, place &mdash; through its own MCP server, and a classical PDDL planner checks or writes the plan; every model call is costed.</p>
 
 <h3>System Flow</h3>
 
 <p><img src="/symbolicplanning/media/flow.png" alt="system flow" /></p>
 
-<p>We give the robots an instruction in plain English; each robot first tests feasibility so the plan only asks for what's doable, the planner then picks who does what and in what order, and both robots execute it in the simulation.</p>
+<p>We give the robots an instruction in plain English; each robot first tests feasibility so the plan only asks for what's doable, the planner then picks who does what and in what order, and both robots execute it in the simulation. Every result comes back to the planner as OK or a failure code &mdash; <code>OUT_OF_REACH</code>, <code>NAV_STUCK</code>, <code>HAND_FULL</code> &mdash; that the planner can react to.</p>
 
 <p>An instruction such as "put the bowl on the shelf" plus the current world state flows through four layers.</p>
 
@@ -35,6 +35,7 @@ The question: <strong>can a small language model (0.6&ndash;35B parameters, runn
 <tr><td>Task and success</td><td>official <code>multi_agent_tidy_house</code> PDDL task; success = Habitat's <code>pddl_success</code></td></tr>
 <tr><td>Robots</td><td>Fetch (wheeled, 7-DoF arm) + Stretch (wheeled, telescoping arm that points sideways)</td></tr>
 <tr><td>Our own episodes</td><td>E8: 4, 6, 8 objects per task &middot; E9: all goals on 1&ndash;2 hub receptacles</td></tr>
+<tr><td>External benchmark</td><td>PARTNR: 200 validation episodes, a simulated human directing Spot + Stretch &mdash; our planners run there too</td></tr>
 <tr><td>Also on disk</td><td>Matterport3D (90 multi-floor scenes), for later multi-floor tasks</td></tr>
 </tbody>
 </table>
@@ -60,46 +61,37 @@ The question: <strong>can a small language model (0.6&ndash;35B parameters, runn
 
 <h3>Key Results</h3>
 
-<p>Nine experiments and one correction (120 episodes, 13 models). With a classical planner in the loop the model choice stops mattering (62&ndash;64% success vs 63% for classical-only), the language interface costs <strong>+0.3% of the energy budget</strong> at 4B scale, and the information given to the model matters more than the model's size.</p>
+<p>Sixty episodes per task size on our fleet, 200 on the public PARTNR benchmark. The result in one line: let the small model translate &mdash; it writes the goal (P2) &mdash; and let the planner plan. Success stays close to classical-only (0.35 vs 0.37 at 8 objects) at a tenth of SLM-only's measured model energy (1/7&ndash;1/32 of ReAct's). A model at every step (ReAct) wins the short tasks and falls apart as they grow. And the slowest part was never the model: the classical search took up to 48 s per episode, and it is now 24&times; faster with plans within 0.5% of optimal.</p>
+
+<p>Success vs objects per task &mdash; our fleet, Qwen3 4B, 60 episodes per size. All designs share the same robot skills, executor, episodes and success check, so the differences come from the planner:</p>
 
 <table>
 <thead>
-<tr><th>Planner</th><th>Success</th><th>Input tokens</th></tr>
+<tr><th>Objects</th><th>P1 symbolic</th><th>P2 SLM + planner</th><th>P0 SLM only + repair</th><th>ReAct, Qwen3 4B</th><th>ReAct, Qwen3 8B</th></tr>
 </thead>
 <tbody>
-<tr><td>P1 classical + replanning</td><td>63%</td><td>0</td></tr>
-<tr><td>P2, any of 8 models (4B&ndash;35B)</td><td>62&ndash;64%</td><td>about 180</td></tr>
-<tr><td>P0 gemma3:27b, repair + replan</td><td>66%</td><td>about 2,850</td></tr>
-<tr><td>P0 qwen3:8b, repair</td><td>62%</td><td>about 4,700</td></tr>
-<tr><td>P0 gpt-oss:20b, repair</td><td>40%</td><td>about 3,900</td></tr>
-<tr><td>P0 under 4B parameters</td><td>0&ndash;23%</td><td>about 1,100</td></tr>
+<tr><td>2</td><td>0.68</td><td>0.62</td><td>0.65</td><td>0.62</td><td>&mdash;</td></tr>
+<tr><td>4</td><td>0.47</td><td>0.47</td><td>0.40</td><td>0.38</td><td>0.52</td></tr>
+<tr><td>6</td><td>0.33</td><td>0.33</td><td>0.30</td><td>0.08</td><td>&mdash;</td></tr>
+<tr><td>8</td><td>0.37</td><td>0.35</td><td>0.28</td><td>0.03</td><td>0.22</td></tr>
 </tbody>
 </table>
 
 <ul>
-<li>Goal translation was exact in 98&ndash;100% of episodes for every model but one.</li>
-<li><strong>Size is not quality:</strong> qwen3:8b beat gpt-oss:20b on 29 episodes against 3 (p &lt; 0.001).</li>
-<li><strong>Ceiling:</strong> in 64% of episodes the trials found a robot for every object; the rest are unsolvable by any planner.</li>
+<li><strong>ReAct, one model call per round:</strong> 0.52 at 4 objects (Qwen3 8B, in 89 s) &mdash; the best of any design there &mdash; but 0.03 at 8 objects, on repeated skill errors (hand full, out of reach) and the step budget running out.</li>
+<li>It spends 40k prompt tokens per episode at 4 objects, against 1.3k for P0 + repair, and 16&times; P2's model time.</li>
+<li>Re-planning as soon as any robot finishes (PARTNR-style) is no better.</li>
 </ul>
+
+<p><em>Findings F72, F75; the same episodes are run for every design.</em></p>
 
 <h4>Energy Usage</h4>
 
-<p>Energy was our fourth metric, locked in from the start. The robot energy column dominates every row &mdash; thousands of joules. The small language model's contribution is small by comparison, topping out at 77 joules. P0 consumed more overall, but that was largely robot motion, not the model.</p>
+<p>Energy was our fourth metric, locked in from the start &mdash; and we measure it rather than model it: every logged model call is replayed one at a time on an idle RTX PRO 6000 through vLLM while we read the GPU's NVML energy counter.</p>
 
-<table>
-<thead>
-<tr><th>Planner</th><th>Robot</th><th>Tokens/ep</th><th>SLM</th><th>Total/ep</th><th>vs P1</th></tr>
-</thead>
-<tbody>
-<tr><td>P1 classical only</td><td>5,652 J</td><td>0</td><td>0 J</td><td>5,652 J</td><td>&mdash;</td></tr>
-<tr><td>P2 SLM + classical</td><td>5,664 J</td><td>~212</td><td>~6 J</td><td>5,670 J</td><td>+0.3%</td></tr>
-<tr><td>P0 SLM only</td><td>6,951 J</td><td>~2,736</td><td>~77 J</td><td>7,028 J</td><td>+24%</td></tr>
-</tbody>
-</table>
+<p>The model's energy is the part worth managing. On our fleet, P2 uses <strong>147&ndash;259 J per episode</strong> &mdash; about a tenth of SLM-only's 1.8&ndash;3.4 kJ (70&ndash;125 vs 800&ndash;1,600 output tokens). On PARTNR, ReAct uses <strong>7&ndash;32&times; P2's energy</strong> per episode: 38&ndash;54 model calls that each re-read a growing prompt (0.4&ndash;0.6 M tokens). Counted per success, P2 with a 70B model is <strong>6.6&times; cheaper</strong> than ReAct with one: 3.9 vs 25.9 kJ.</p>
 
-<p><em>Robot joules are modelled (platform wattages &times; 0.25 s steps, active robots only); SLM joules are measured on the serving GPU (0.028 J/token for qwen3:4b with idle baseline subtracted)</em></p>
-
-<p>Language inference is nearly free, and the model's cost is token-bound &mdash; it grows only with the number of tokens the planning uses.</p>
+<p><em>Model energy only &mdash; batch size one, one GPU; robot energy is separate and not counted. (Gemma 3 27B writing plans costs about 40&times; P2: 5.9&ndash;11.3 kJ.) Findings F69&ndash;F70, F73, F76.</em></p>
 
 <h3>Documents and links</h3>
 
