@@ -7,22 +7,40 @@ title: "[YF-1] Efficient Multi-Robot Coordination through Symbolic-Language Mode
 
 <p>AI 7993 Capstone &middot; Fall 2026 &middot; Kennesaw State University</p>
 
-<h3>Intro</h3>
+<p style="font-size:1.15em; margin-bottom:0.2em;">A sentence in plain English goes in; two different robots coordinate and carry it out. The small model translates the sentence into a goal; the classical planner does the rest. The question is what that costs.</p>
+
+<div style="display:flex; gap:0.8rem; flex-wrap:wrap; margin:1rem 0;">
+<div style="flex:1 1 13rem; border-left:3px solid #3b74b0; background:#f2f6fa; padding:0.4rem 0.7rem;"><strong>1/10 the model energy</strong><br />P2 matches classical-only success; SLM-only spends about ten times as much</div>
+<div style="flex:1 1 13rem; border-left:3px solid #3b74b0; background:#f2f6fa; padding:0.4rem 0.7rem;"><strong>Public PARTNR benchmark</strong><br />P2 with a 70B model &asymp; ReAct with one (0.78 vs 0.80), at a third of the runtime</div>
+<div style="flex:1 1 13rem; border-left:3px solid #3b74b0; background:#f2f6fa; padding:0.4rem 0.7rem;"><strong>24&times; faster search</strong><br />the classical search was the slow part: 48 s &rarr; 2 s, plans within 0.5%</div>
+<div style="flex:1 1 13rem; border-left:3px solid #3b74b0; background:#f2f6fa; padding:0.4rem 0.7rem;"><strong>The goal is the bottleneck</strong><br />a correct written goal gives every model 90&ndash;96% success; 70B writes correct goals 66% of the time, 4B 24%</div>
+</div>
+
+<p><a href="https://youtu.be/BE1qv-WgG2M"><strong>&#9654; Watch the 26-minute talk</strong></a> &nbsp;&middot;&nbsp; <a href="/symbolicplanning/docs/YF-1-MultiRobotCoordination-FinalReport.pdf"><strong>Read the final report</strong></a> &nbsp;&middot;&nbsp; <a href="https://github.com/Team-Y-Computing-Systems-Lab/habitat-mas-slm"><strong>Source code</strong></a></p>
+
+<div style="display:flex; gap:2rem; flex-wrap:wrap; align-items:center; margin-top:1rem;">
+<span style="display:inline-flex; align-items:center; gap:0.6rem;"><img src="/symbolicplanning/media/sherry.png" alt="Xiaoyue Hu" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" /> <span>Xiaoyue Hu: planning, experiments</span></span>
+<span style="display:inline-flex; align-items:center; gap:0.6rem;"><img src="/symbolicplanning/media/trenton.png" alt="Trenton Millner" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" /> <span>Trenton Millner: simulation, energy accounting</span></span>
+</div>
+
+<h3>1 &middot; Problem</h3>
 
 <p>We hand a team of two deliberately different home robots a household task in plain English ("put the bowl on the shelf"), and the system decides which robot does what, and in what order; the robots then carry it out in an official Habitat simulation.<br />
-The question: <strong>can a small model run a robot team, and at what cost?</strong> Most of the models we test are 4B&ndash;14B parameters, served locally (Ollama, vLLM), so the planner could run on a Jetson. Each robot publishes its skills &mdash; navigate, pick, place &mdash; through its own MCP server, and a classical PDDL planner checks or writes the plan; every model call is costed.</p>
+The question: <strong>can a small model run a robot team, and at what cost?</strong> Most of the models we test are 4B&ndash;14B parameters, served locally (Ollama, vLLM), so the planner could run on a Jetson. Each robot publishes its skills (navigate, pick, place) through its own MCP server, and a classical PDDL planner checks or writes the plan; every model call is costed.</p>
 
-<h3>System Flow</h3>
+<h4>System flow</h4>
 
 <p><img src="/symbolicplanning/media/flow.png" alt="system flow" /></p>
 
-<p>We give the robots an instruction in plain English; each robot first tests feasibility so the plan only asks for what's doable, the planner then picks who does what and in what order, and both robots execute it in the simulation. Every result comes back to the planner as OK or a failure code &mdash; <code>OUT_OF_REACH</code>, <code>NAV_STUCK</code>, <code>HAND_FULL</code> &mdash; that the planner can react to.</p>
+<p>We give the robots an instruction in plain English; each robot first tests feasibility so the plan only asks for what's doable, the planner then picks who does what and in what order, and both robots execute it in the simulation. Every result comes back to the planner as OK, or as a failure code the planner can react to: <code>OUT_OF_REACH</code>, <code>NAV_STUCK</code>, <code>HAND_FULL</code>.</p>
+
+<p>Before any planning, each robot attempts pick-and-place on every object in the simulation; the results become PDDL facts the planner can see.</p>
 
 <p>An instruction such as "put the bowl on the shelf" plus the current world state flows through four layers.</p>
 
-<p><img src="/symbolicplanning/media/demo.gif" alt="End to end demo" /></p>
+<h3>2 &middot; How we built it</h3>
 
-<h3>The Stack</h3>
+<h4>The Stack</h4>
 
 <table>
 <thead>
@@ -35,14 +53,14 @@ The question: <strong>can a small model run a robot team, and at what cost?</str
 <tr><td>Task and success</td><td>official <code>multi_agent_tidy_house</code> PDDL task; success = Habitat's <code>pddl_success</code></td></tr>
 <tr><td>Robots</td><td>Fetch (wheeled, 7-DoF arm) + Stretch (wheeled, telescoping arm that points sideways)</td></tr>
 <tr><td>Our own episodes</td><td>E8: 4, 6, 8 objects per task &middot; E9: all goals on 1&ndash;2 hub receptacles</td></tr>
-<tr><td>External benchmark</td><td>PARTNR: 200 validation episodes, a simulated human directing Spot + Stretch &mdash; our planners run there too</td></tr>
+<tr><td>External benchmark</td><td>PARTNR: 200 validation episodes, a simulated human directing Spot + Stretch. Our planners run there too</td></tr>
 <tr><td>Also on disk</td><td>Matterport3D (90 multi-floor scenes), for later multi-floor tasks</td></tr>
 </tbody>
 </table>
 
-<p>Everything here is the official Habitat stack &mdash; simulator, scenes, episodes, task and success metric. The main thing to note: the two robots are <strong>deliberately different</strong> &mdash; Fetch's 7-DoF arm and Stretch's sideways telescoping arm reach different things, which is exactly what makes "who moves which object" a real allocation problem.</p>
+<p>Everything here is the official Habitat stack: simulator, scenes, episodes, task and success metric. The main thing to note is that the two robots are <strong>deliberately different</strong>: Fetch's 7-DoF arm and Stretch's sideways telescoping arm reach different things, which is exactly what makes "who moves which object" a real allocation problem.</p>
 
-<h3>The Experiments</h3>
+<h4>The experiments</h4>
 
 <table>
 <thead>
@@ -59,39 +77,37 @@ The question: <strong>can a small model run a robot team, and at what cost?</str
 </tbody>
 </table>
 
-<h3>Key Results</h3>
+<h3>3 &middot; Demo</h3>
 
-<p>Sixty episodes per task size on our fleet, 200 on the public PARTNR benchmark. The result in one line: let the small model translate &mdash; it writes the goal (P2) &mdash; and let the planner plan. Success stays close to classical-only (0.35 vs 0.37 at 8 objects) at a tenth of SLM-only's measured model energy (1/7&ndash;1/32 of ReAct's). A model at every step (ReAct) wins the short tasks and falls apart as they grow. And the slowest part was never the model: the classical search took up to 48 s per episode, and it is now 24&times; faster with plans within 0.5% of optimal.</p>
+<h4>In simulation</h4>
 
-<p>Success vs objects per task &mdash; our fleet, Qwen3 4B, 60 episodes per size. All designs share the same robot skills, executor, episodes and success check, so the differences come from the planner:</p>
+<p><img src="/symbolicplanning/media/demo.gif" alt="End to end demo" /></p>
 
-<table>
-<thead>
-<tr><th>Objects</th><th>P1 symbolic</th><th>P2 SLM + planner</th><th>P0 SLM only + repair</th><th>ReAct, Qwen3 4B</th><th>ReAct, Qwen3 8B</th></tr>
-</thead>
-<tbody>
-<tr><td>2</td><td>0.68</td><td>0.62</td><td>0.65</td><td>0.62</td><td>&mdash;</td></tr>
-<tr><td>4</td><td>0.47</td><td>0.47</td><td>0.40</td><td>0.38</td><td>0.52</td></tr>
-<tr><td>6</td><td>0.33</td><td>0.33</td><td>0.30</td><td>0.08</td><td>&mdash;</td></tr>
-<tr><td>8</td><td>0.37</td><td>0.35</td><td>0.28</td><td>0.03</td><td>0.22</td></tr>
-</tbody>
-</table>
+<p>One sentence becomes a plan that two robots carry out, end to end: instruction &rarr; written goal &rarr; plan &rarr; execution &rarr; Habitat's own success check.</p>
 
-<ul>
-<li><strong>ReAct, one model call per round:</strong> 0.52 at 4 objects (Qwen3 8B, in 89 s) &mdash; the best of any design there &mdash; but 0.03 at 8 objects, on repeated skill errors (hand full, out of reach) and the step budget running out.</li>
-<li>It spends 40k prompt tokens per episode at 4 objects, against 1.3k for P0 + repair, and 16&times; P2's model time.</li>
-<li>Re-planning as soon as any robot finishes (PARTNR-style) is no better.</li>
-</ul>
+<h4>On real robots</h4>
 
-<p><em>Findings F72, F75; the same episodes are run for every design.</em></p>
+<video src="/symbolicplanning/media/demo.mp4" controls preload="metadata" style="max-width:100%; height:auto;"></video>
 
-<h4>Energy Usage</h4>
+<h3>4 &middot; What we found</h3>
 
-<p>Energy was our fourth metric, locked in from the start &mdash; and we measure it rather than model it: every logged model call is replayed one at a time on an idle RTX PRO 6000 through vLLM while we read the GPU's NVML energy counter.</p>
+<h4>On our fleet</h4>
 
-<p>The model's energy is the part worth managing. On our fleet, P2 uses <strong>147&ndash;259 J per episode</strong> &mdash; about a tenth of SLM-only's 1.8&ndash;3.4 kJ (70&ndash;125 vs 800&ndash;1,600 output tokens). On PARTNR, ReAct uses <strong>7&ndash;32&times; P2's energy</strong> per episode: 38&ndash;54 model calls that each re-read a growing prompt (0.4&ndash;0.6 M tokens). Counted per success, P2 with a 70B model is <strong>6.6&times; cheaper</strong> than ReAct with one: 3.9 vs 25.9 kJ.</p>
+<p>With the planner in the loop, a small model only has to write the goal (P2), and success stays close to a planner that gets the goal for free. The alternative, a model at every step (ReAct), wins the smallest tasks and then falls apart as they grow: it keeps burning steps and re-reading its ever-growing context. And the slowest part of the whole system was never the model: it was the classical search, which we re-engineered and made <strong>24&times; faster</strong> with no meaningful loss in plan quality. The full per-size, per-design numbers are in the report.</p>
 
-<p><em>Model energy only &mdash; batch size one, one GPU; robot energy is separate and not counted. (Gemma 3 27B writing plans costs about 40&times; P2: 5.9&ndash;11.3 kJ.) Findings F69&ndash;F70, F73, F76.</em></p>
+<h4>On the public PARTNR benchmark</h4>
+
+<p>We also ran everything on the public PARTNR benchmark, where a simulated human issues free-form tasks. There, P2 with a large model matches the strongest all-model baseline in success while taking about <strong>a third of the runtime</strong>: one model call per task instead of a long loop of them.</p>
+
+<h4>The written goal is the bottleneck</h4>
+
+<p>On our own fleet the missions were templated, so the written goal was almost always right, which flatters every design. On free-form instructions the picture changes: smaller models write worse goals, and a wrong goal dooms the plan no matter how good the planner is. When the goal is right, every model, 4B to 70B, reaches essentially the same high success. Planning is not the limit; translation is.</p>
+
+<h4>Energy usage</h4>
+
+<p>Energy was our fourth metric, and we measure it rather than estimate it: every logged model call is replayed on an idle GPU and metered. The design with the planner in the loop (P2) uses roughly an order of magnitude less model energy than letting the SLM plan everything, and ReAct is the most expensive by far: dozens of calls per episode, each re-reading a growing prompt. (Model energy only; the report has the full numbers and caveats.)</p>
+
+<p><strong>The takeaway:</strong> let the small model translate; let the planner plan and coordinate. The precise numbers, statistics and caveats are in the final report.</p>
 
 <h3>Documents and links</h3>
 
@@ -107,12 +123,12 @@ The question: <strong>can a small model run a robot team, and at what cost?</str
 <h3>Contributors</h3>
 
 <div style="display:flex; gap:2rem; flex-wrap:wrap; justify-content:center;">
-  <div style="text-align:center;">
-    <img src="/symbolicplanning/media/sherry.png" alt="Xiaoyue Hu" />
-    <p><strong>Xiaoyue Hu</strong> - planning, experiments</p>
-  </div>
-  <div style="text-align:center;">
-    <img src="/symbolicplanning/media/trenton.png" alt="Trenton Millner" />
-    <p><strong>Trenton Millner</strong> - simulation, energy accounting</p>
-  </div>
+<div style="text-align:center;">
+<img src="/symbolicplanning/media/sherry.png" alt="Xiaoyue Hu" width="180" />
+<p><strong>Xiaoyue Hu</strong>: planning, experiments</p>
+</div>
+<div style="text-align:center;">
+<img src="/symbolicplanning/media/trenton.png" alt="Trenton Millner" width="180" />
+<p><strong>Trenton Millner</strong>: simulation, energy accounting</p>
+</div>
 </div>
